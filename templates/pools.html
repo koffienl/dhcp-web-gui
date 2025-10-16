@@ -1,0 +1,424 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<!-- PAGE HEADER -->
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="mb-0">DHCP Subnets & Pools</h2>
+  
+    <div class="toast-container position-relative">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="toast align-items-center text-bg-{{ category }} border-0 show flash-auto" role="alert">
+            <div class="d-flex">
+              <div class="toast-body">{{ message }}</div>
+              <button type="button" class="btn-close btn-close-white me-2 m-auto"
+                      data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>
+          </div>
+        {% endfor %}
+      {% endwith %}
+    </div>
+  </div>
+  
+  <!-- TOOLBAR -->
+  <div class="d-flex justify-content-start align-items-center mb-3">
+    <button id="addSubnetBtn" class="btn btn-sm btn-outline-primary me-2">
+      <i class="bi bi-plus-lg"></i> Add Subnet
+    </button>
+  
+    <!-- Optional: additional toolbar actions -->
+    <!-- <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-repeat"></i> Reload</button> -->
+  </div>
+  
+
+</br>
+
+{% if subnets %}
+<div class="accordion" id="subnetAccordion">
+  {% set is_single = (subnets|length == 1) %}
+  {% for subnet in subnets %}
+  <div class="accordion-item mb-2">
+    <h2 class="accordion-header" id="heading{{ loop.index }}">
+      <button class="accordion-button {% if not is_single %}collapsed{% endif %}" type="button"
+              data-bs-toggle="collapse"
+              data-bs-target="#collapse{{ loop.index }}"
+              aria-expanded="{{ 'true' if is_single else 'false' }}"
+              aria-controls="collapse{{ loop.index }}">
+        <div class="d-flex flex-column">
+          <span>{{ subnet.subnet }} / {{ subnet.netmask }}</span>
+          <small class="text-muted">
+            Router: {{ subnet.router or "—" }} · Ranges: {{ subnet.ranges|length }} · DNS:
+            {{ subnet.dns|join(', ') if subnet.dns else '—' }}
+          </small>
+        </div>
+      </button>
+    </h2>
+
+    <div id="collapse{{ loop.index }}"
+         class="accordion-collapse collapse {% if is_single %}show{% endif %}"
+         data-subnet="{{ subnet.subnet }}"
+         aria-labelledby="heading{{ loop.index }}"
+         data-bs-parent="#subnetAccordion">
+      <div class="accordion-body">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <p class="mb-1"><strong>Router:</strong> {{ subnet.router or "—" }}</p>
+            <p class="mb-1"><strong>Broadcast:</strong> {{ subnet.broadcast or "—" }}</p>
+            <p class="mb-1"><strong>Domain:</strong> {{ subnet.domain_name or "—" }}</p>
+          </div>
+          <div class="col-md-6">
+            <p class="mb-1"><strong>DNS:</strong> {{ subnet.dns|join(', ') if subnet.dns else "—" }}</p>
+            <p class="mb-1"><strong>Default Lease:</strong> {{ subnet.default_lease_time or "—" }}</p>
+            <p class="mb-1"><strong>Max Lease:</strong> {{ subnet.max_lease_time or "—" }}</p>
+          </div>
+        </div>
+
+        <h6 class="mt-3">Pools:</h6>
+        {% if subnet.ranges %}
+        <table class="table table-sm table-bordered align-middle">
+          <thead>
+            <tr><th>Start</th><th>End</th><th style="width: 90px;">Actions</th></tr>
+          </thead>
+          <tbody>
+            {% for r in subnet.ranges %}
+            <tr>
+              <td>{{ r.start }}</td>
+              <td>{{ r.end }}</td>
+              <td class="text-center">
+                <span class="d-inline-flex align-items-center gap-2">
+                  <button class="btn btn-link text-danger p-0 delete-range"
+                          data-subnet="{{ subnet.subnet }}"
+                          data-start="{{ r.start }}"
+                          data-end="{{ r.end }}"
+                          title="Delete Range">
+                    <i class="bi bi-trash3 fs-5"></i>
+                  </button>
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted">No ranges defined.</p>
+        {% endif %}
+
+        <div class="mt-3 d-flex flex-wrap gap-2">
+          <button class="btn btn-sm btn-outline-primary add-range" data-subnet="{{ subnet.subnet }}">+ Add Range</button>
+          <button class="btn btn-sm btn-outline-secondary edit-subnet"
+                  data-subnet="{{ subnet.subnet }}"
+                  data-netmask="{{ subnet.netmask }}"
+                  data-router="{{ subnet.router or '' }}"
+                  data-broadcast="{{ subnet.broadcast or '' }}"
+                  data-dns="{{ subnet.dns|join(', ') if subnet.dns else '' }}"
+                  data-domain_name="{{ subnet.domain_name or '' }}"
+                  data-default_lease="{{ subnet.default_lease_time or '' }}"
+                  data-max_lease="{{ subnet.max_lease_time or '' }}">
+            ✏️ Edit Subnet
+          </button>
+          <button class="btn btn-sm btn-outline-danger delete-subnet"
+                  data-subnet="{{ subnet.subnet }}">🗑 Delete Subnet</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="alert alert-info mt-3">No subnets or pools found in config file.</div>
+{% endif %}
+
+<!-- Edit/Add Subnet Modal -->
+<div class="modal fade" id="editSubnetModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title">Edit Subnet</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="subnetForm">
+          <div class="mb-2"><label class="form-label">Subnet</label><input name="subnet" id="subnet" class="form-control" required></div>
+          <div class="mb-2"><label class="form-label">Netmask</label><input name="netmask" id="netmask" class="form-control" required></div>
+          <div class="mb-2"><label class="form-label">Router</label><input name="router" id="router" class="form-control"></div>
+          <div class="mb-2"><label class="form-label">Broadcast</label><input name="broadcast" id="broadcast" class="form-control"></div>
+          <div class="mb-2"><label class="form-label">DNS Servers (comma separated)</label><input name="dns" id="dns" class="form-control"></div>
+          <div class="mb-2"><label class="form-label">Domain Name</label><input name="domain_name" id="domain_name" class="form-control"></div>
+          <div class="mb-2"><label class="form-label">Default Lease Time</label><input name="default_lease" id="default_lease" class="form-control"></div>
+          <div class="mb-2"><label class="form-label">Max Lease Time</label><input name="max_lease" id="max_lease" class="form-control"></div>
+          <div id="subnetMessages"></div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button id="saveSubnetBtn" class="btn btn-primary">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Add Range Modal -->
+<div class="modal fade" id="rangeModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title">Add Pool Range</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <form id="rangeForm">
+          <input type="hidden" name="subnet" id="rangeSubnet">
+          <div class="mb-2"><label class="form-label">Start IP</label><input name="start" id="start" class="form-control" required></div>
+          <div class="mb-2"><label class="form-label">End IP</label><input name="end" id="end" class="form-control" required></div>
+          <div id="rangeMessages"></div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button id="saveRangeBtn" class="btn btn-primary">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Subnet Modal -->
+<div class="modal fade" id="confirmDeleteSubnetModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-danger">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title">Confirm Subnet Deletion</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        Are you sure you want to delete subnet <strong id="modal-subnet"></strong>?
+        <br><span class="text-muted small">This will remove all pools and options within this subnet.</span>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" id="confirmDeleteSubnetBtn" class="btn btn-danger">Yes, Delete</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Range Modal -->
+<div class="modal fade" id="confirmDeleteRangeModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content border-danger">
+      <div class="modal-header bg-danger text-white">
+        <h5 class="modal-title">Confirm Range Deletion</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        Delete range <strong id="modal-range"></strong> in subnet <strong id="modal-range-subnet"></strong>?
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" id="confirmDeleteRangeBtn" class="btn btn-danger">Yes, Delete</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+  // Helper: safe modal factory
+  const makeModal = (id) => {
+    const el = document.getElementById(id);
+    return el ? new bootstrap.Modal(el) : null;
+  };
+
+  const subnetModal = makeModal("editSubnetModal");
+  const rangeModal  = makeModal("rangeModal");
+  const deleteSubnetModal = makeModal("confirmDeleteSubnetModal");
+  const deleteRangeModal  = makeModal("confirmDeleteRangeModal");
+
+  /* --- Add Subnet button --- */
+  const addSubnetBtn = document.getElementById("addSubnetBtn");
+  if (addSubnetBtn && subnetModal) {
+    addSubnetBtn.addEventListener("click", (e) => {
+      e.preventDefault();
+      ["subnet","netmask","router","broadcast","dns","domain_name","default_lease","max_lease"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
+      });
+      const msgDiv = document.getElementById("subnetMessages");
+      if (msgDiv) msgDiv.innerHTML = "";
+      subnetModal.show();
+    });
+  }
+
+  /* --- Restore last open subnet --- */
+  const lastOpenSubnet = localStorage.getItem("lastOpenSubnet");
+  if (lastOpenSubnet) {
+    const panel = document.querySelector(`.accordion-collapse[data-subnet="${lastOpenSubnet}"]`);
+    if (panel) {
+      panel.classList.add("show");
+      const btn = panel.previousElementSibling && panel.previousElementSibling.querySelector(".accordion-button");
+      if (btn) btn.classList.remove("collapsed");
+    }
+    localStorage.removeItem("lastOpenSubnet");
+  }
+
+  /* --- Remember which subnet is open --- */
+  document.querySelectorAll(".accordion-collapse").forEach(panel => {
+    panel.addEventListener("shown.bs.collapse", () => {
+      localStorage.setItem("lastOpenSubnet", panel.dataset.subnet);
+    });
+  });
+
+  // --- Edit Subnet ---
+  document.querySelectorAll(".edit-subnet").forEach(btn => {
+    btn.addEventListener("click", () => {
+      ["subnet","netmask","router","broadcast","dns","domain_name","default_lease","max_lease"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = btn.dataset[id] || "";
+      });
+      const msgDiv = document.getElementById("subnetMessages");
+      if (msgDiv) msgDiv.innerHTML = "";
+      if (subnetModal) subnetModal.show();
+    });
+  });
+
+  // --- Save Subnet ---
+  const saveSubnetBtn = document.getElementById("saveSubnetBtn");
+  if (saveSubnetBtn) {
+    saveSubnetBtn.addEventListener("click", async () => {
+      const form = document.getElementById("subnetForm");
+      const msgDiv = document.getElementById("subnetMessages");
+      if (msgDiv) msgDiv.innerHTML = "";
+      const formData = new FormData(form);
+      const subnetName = formData.get("subnet");
+      try {
+        const res = await fetch("/pools/save", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw data;
+        if (msgDiv) msgDiv.innerHTML = `<div class="alert alert-success">${data.message}</div>`;
+        localStorage.setItem("lastOpenSubnet", subnetName);
+        setTimeout(() => location.reload(), 800);
+      } catch (e) {
+        (e.messages || ["Save failed."]).forEach(m => {
+          if (msgDiv) msgDiv.innerHTML += `<div class="alert alert-danger mb-2">${m}</div>`;
+        });
+      }
+    });
+  }
+
+  // --- Add Range ---
+  document.querySelectorAll(".add-range").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const rs = document.getElementById("rangeSubnet");
+      const s  = document.getElementById("start");
+      const e  = document.getElementById("end");
+      const msg = document.getElementById("rangeMessages");
+      if (rs) rs.value = btn.dataset.subnet;
+      if (s)  s.value = "";
+      if (e)  e.value = "";
+      if (msg) msg.innerHTML = "";
+      if (rangeModal) rangeModal.show();
+    });
+  });
+
+  // --- Save Range ---
+  const saveRangeBtn = document.getElementById("saveRangeBtn");
+  if (saveRangeBtn) {
+    saveRangeBtn.addEventListener("click", async () => {
+      const form = document.getElementById("rangeForm");
+      const msgDiv = document.getElementById("rangeMessages");
+      if (msgDiv) msgDiv.innerHTML = "";
+      const formData = new FormData(form);
+      try {
+        const res = await fetch("/pools/add-range", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw data;
+        if (msgDiv) msgDiv.innerHTML = `<div class="alert alert-success">${data.message}</div>`;
+        localStorage.setItem("lastOpenSubnet", formData.get("subnet"));
+        setTimeout(() => location.reload(), 800);
+      } catch (e) {
+        (e.messages || ["Save failed."]).forEach(m => {
+          if (msgDiv) msgDiv.innerHTML += `<div class="alert alert-danger mb-2">${m}</div>`;
+        });
+      }
+    });
+  }
+
+  // --- Delete Subnet ---
+  const modalSubnetLabel = document.getElementById("modal-subnet");
+  const confirmDeleteSubnetBtn = document.getElementById("confirmDeleteSubnetBtn");
+  let pendingSubnet = null;
+
+  document.querySelectorAll(".delete-subnet").forEach(btn => {
+    btn.addEventListener("click", () => {
+      pendingSubnet = btn.dataset.subnet;
+      if (modalSubnetLabel) modalSubnetLabel.textContent = pendingSubnet;
+      if (deleteSubnetModal) deleteSubnetModal.show();
+    });
+  });
+
+  if (confirmDeleteSubnetBtn) {
+    confirmDeleteSubnetBtn.addEventListener("click", async () => {
+      if (!pendingSubnet) return;
+      confirmDeleteSubnetBtn.disabled = true;
+      confirmDeleteSubnetBtn.textContent = "Deleting...";
+      try {
+        const res = await fetch(`/pools/delete/${encodeURIComponent(pendingSubnet)}`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw data;
+        if (deleteSubnetModal) deleteSubnetModal.hide();
+        localStorage.removeItem("lastOpenSubnet"); // subnet gone
+        setTimeout(() => location.reload(), 800);
+      } catch {
+        alert("Failed to delete subnet");
+      } finally {
+        confirmDeleteSubnetBtn.disabled = false;
+        confirmDeleteSubnetBtn.textContent = "Yes, Delete";
+      }
+    });
+  }
+
+  // --- Delete Range ---
+  const modalRangeLabel = document.getElementById("modal-range");
+  const modalRangeSubnetLabel = document.getElementById("modal-range-subnet");
+  const confirmDeleteRangeBtn = document.getElementById("confirmDeleteRangeBtn");
+  let pendingRange = null;
+
+  document.querySelectorAll(".delete-range").forEach(btn => {
+    btn.addEventListener("click", () => {
+      pendingRange = {
+        subnet: btn.dataset.subnet,
+        start: btn.dataset.start,
+        end: btn.dataset.end
+      };
+      if (modalRangeLabel) modalRangeLabel.textContent = `${pendingRange.start} → ${pendingRange.end}`;
+      if (modalRangeSubnetLabel) modalRangeSubnetLabel.textContent = pendingRange.subnet;
+      if (deleteRangeModal) deleteRangeModal.show();
+    });
+  });
+
+  if (confirmDeleteRangeBtn) {
+    confirmDeleteRangeBtn.addEventListener("click", async () => {
+      if (!pendingRange) return;
+      confirmDeleteRangeBtn.disabled = true;
+      confirmDeleteRangeBtn.textContent = "Deleting...";
+      const formData = new FormData();
+      formData.append("subnet", pendingRange.subnet);
+      formData.append("start", pendingRange.start);
+      formData.append("end", pendingRange.end);
+      try {
+        const res = await fetch("/pools/delete-range", { method: "POST", body: formData });
+        const data = await res.json();
+        if (!res.ok) throw data;
+        if (deleteRangeModal) deleteRangeModal.hide();
+        localStorage.setItem("lastOpenSubnet", pendingRange.subnet);
+        setTimeout(() => location.reload(), 800);
+      } catch {
+        alert("Failed to delete range");
+      } finally {
+        confirmDeleteRangeBtn.disabled = false;
+        confirmDeleteRangeBtn.textContent = "Yes, Delete";
+      }
+    });
+  }
+});
+</script>
+{% endblock %}

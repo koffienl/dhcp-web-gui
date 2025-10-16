@@ -1,0 +1,46 @@
+{% if request.headers.get('X-Requested-With') != 'XMLHttpRequest' %}
+    {% extends "layout.html" %}
+    {% block content %}
+{% endif %}
+
+<div class="d-flex justify-content-between align-items-center">
+    <h2 class="mb-0">{{ action }}</h2>
+    <div class="toast-container position-relative">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="toast align-items-center text-bg-{{ category }} border-0 show flash-auto" role="alert">
+                    <div class="d-flex">
+                        <div class="toast-body">
+                            {{ message }}
+                        </div>
+                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+                    </div>
+                </div>
+            {% endfor %}
+        {% endwith %}
+    </div>
+</div>
+
+<form method="post" class="mt-4" style="max-width: 500px;">
+    <div class="mb-3">
+        <label for="hostname" class="form-label">Hostname</label>
+        <input type="text" class="form-control" id="hostname" name="hostname" required value="{{ hostname or '' }}">
+    </div>
+
+    <div class="mb-3">
+        <label for="mac" class="form-label">MAC Address</label>
+        <input type="text" class="form-control" id="mac" name="mac" required value="{{ mac or '' }}">
+    </div>
+
+    <div class="mb-3">
+        <label for="ip" class="form-label">IP Address</label>
+        <input type="text" class="form-control" id="ip" name="ip" required value="{{ ip or '' }}">        
+    </div>
+
+    <button type="submit" class="btn btn-primary">Save</button>
+    <a href="{{ url_for('reservations') }}" class="btn btn-secondary">Cancel</a>
+</form>
+
+{% if request.headers.get('X-Requested-With') != 'XMLHttpRequest' %}
+    {% endblock %}
+{% endif %}

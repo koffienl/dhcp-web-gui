@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>DHCP Web GUI</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    
+    <!-- Bootstrap 5 CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    
+    <!-- Optional icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css" rel="stylesheet">
+    
+    <link href="/static/style.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+ 
+    <div class="d-flex" style="height: 100vh; overflow: hidden;">
+        <!-- Sidebar -->
+        <nav class="bg-dark text-white p-3 d-flex flex-column" style="width: 220px;">
+            <div class="mb-4">
+                <h4 class="text-white">DHCP GUI</h4>
+
+                {% if debug %}
+                    Debug Mode
+                {% endif %}
+              
+
+
+            </div>
+            <ul class="nav flex-column nav-pills">
+              <li class="nav-item mb-2">
+                  <a class="nav-link {% if request.path == '/' %}active{% endif %}" href="/">
+                      <i class="bi bi-hdd-network me-2"></i>Leases
+                  </a>
+              </li>
+              <li class="nav-item mb-2">
+                  <a class="nav-link {% if request.path.startswith('/reservations') %}active{% endif %}" href="/reservations">
+                      <i class="bi bi-journal-text me-2"></i>Reservations
+                  </a>
+              </li>
+              <li class="nav-item mb-2">
+                  <a class="nav-link {% if request.path.startswith('/pools') %}active{% endif %}" href="/pools">
+                      <i class="bi bi-diagram-3 me-2"></i>Pools
+                  </a>
+              </li>
+          </ul>
+          
+
+            <div class="mt-auto small text-muted">
+                Version: {{ version }}
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="flex-grow-1 overflow-auto p-4">
+            {% block content %}
+            {% endblock %}
+        </main>
+    </div>
+
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // Auto-hide flash messages after 5 seconds
+        setTimeout(() => {
+          const alerts = document.querySelectorAll('.alert.flash-auto');
+          alerts.forEach(alert => {
+            const bsAlert = bootstrap.Alert.getOrCreateInstance(alert);
+            bsAlert.close();
+          });
+        }, 5000);
+      </script>  
+<script>
+  setTimeout(() => {
+    document.querySelectorAll('.flash-auto').forEach(toastEl => {
+      const toast = bootstrap.Toast.getOrCreateInstance(toastEl);
+      toast.hide();
+    });
+  }, 5000);
+</script>
+    
+</body>
+</html>

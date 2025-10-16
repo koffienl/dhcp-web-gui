@@ -1,0 +1,319 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<!-- PAGE HEADER -->
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h2 class="mb-0">Current DHCP Leases</h2>
+  
+    <div class="toast-container position-relative">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+          <div class="toast align-items-center text-bg-{{ category }} border-0 show flash-auto" role="alert">
+            <div class="d-flex">
+              <div class="toast-body">{{ message }}</div>
+              <button type="button" class="btn-close btn-close-white me-2 m-auto"
+                      data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>
+          </div>
+        {% endfor %}
+      {% endwith %}
+    </div>
+  </div>
+  
+  <!-- TOOLBAR -->
+  <div class="d-flex justify-content-start align-items-center mb-3">
+    <button id="refreshLeasesBtn" class="btn btn-sm btn-outline-primary me-2">
+      <i class="bi bi-arrow-clockwise"></i> Refresh
+    </button>
+  
+    <!-- Future buttons can sit here too -->
+    <!-- <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-download"></i> Export</button> -->
+  </div>
+  
+  
+  
+
+<div class="table-responsive mt-3">
+    <table id="leases-table" class="table table-striped table-hover table-bordered align-middle">
+        <thead class="table-dark">
+            <tr>
+                <th onclick="sortTable(0)">IP Address <span class="sort-indicator" data-col="0"></span></th>
+                <th onclick="sortTable(1)">MAC Address <span class="sort-indicator" data-col="1"></span></th>
+                <th onclick="sortTable(2)">Hostname <span class="sort-indicator" data-col="2"></span></th>
+                <th onclick="sortTable(3)">Start <span class="sort-indicator" data-col="3"></span></th>
+                <th onclick="sortTable(4)">End <span class="sort-indicator" data-col="4"></span></th>
+                <th onclick="sortTable(5)">Type <span class="sort-indicator" data-col="5"></span></th>
+                <th>Actions</th>
+            </tr>
+            <tr>
+                <th><input type="text" class="form-control form-control-sm" onkeyup="filterTable(0)" placeholder="Filter IP"></th>
+                <th><input type="text" class="form-control form-control-sm" onkeyup="filterTable(1)" placeholder="Filter MAC"></th>
+                <th><input type="text" class="form-control form-control-sm" onkeyup="filterTable(2)" placeholder="Filter Hostname"></th>
+                <th></th>
+                <th></th>
+                <th></th>
+                <th></th>
+            </tr>
+        </thead>
+        
+        <tbody>
+        {% for lease in leases.values() %}
+            <tr>
+                <td>{{ lease.ip }}</td>
+                <td>{{ lease.ethernet or "—" }}</td>
+                <td>{{ lease.hostname or "—" }}</td>
+                <td>{{ lease.start.strftime('%Y-%m-%d %H:%M') }}</td>
+                <td>{{ lease.end.strftime('%Y-%m-%d %H:%M') }}</td>
+                <td>
+                    {% if lease.is_reserved %}
+                        <span class="badge bg-success">Reserved</span>
+                    {% else %}
+                        <span class="badge bg-secondary">Dynamic</span>
+                    {% endif %}
+                </td>
+                <td class="text-center">
+                    {% if not lease.is_reserved %}
+                        <span class="d-inline-flex align-items-center gap-2">
+                            <a href="#" 
+                               class="text-warning convert-to-reservation"
+                               data-ip="{{ lease.ip }}"
+                               data-mac="{{ lease.ethernet or '' }}"
+                               data-hostname="{{ lease.hostname or '' }}"
+                               title="Convert to Reservation">
+                               <i class="bi bi-arrow-right-circle fs-5"></i>
+                            </a>
+                
+                            <a href="#"
+                               class="text-danger"
+                               title="Delete Lease"
+                               data-bs-toggle="modal"
+                               data-bs-target="#confirmDeleteModal"
+                               data-ip="{{ lease.ip }}">
+                               <i class="bi bi-trash3 fs-5"></i>
+                            </a>
+                        </span>
+                    {% else %}
+                        <span class="text-muted">—</span>
+                    {% endif %}
+                </td>                
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal fade" id="confirmDeleteModal" tabindex="-1" aria-labelledby="confirmDeleteModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content border-danger">
+        <div class="modal-header bg-danger text-white">
+          <h5 class="modal-title" id="confirmDeleteModalLabel">Confirm Delete</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          Are you sure you want to delete the lease for IP: <strong id="modal-ip"></strong>?
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+          <a id="confirmDeleteBtn" href="#" class="btn btn-danger">Yes, Delete</a>
+        </div>
+      </div>
+    </div>
+</div>
+
+<!-- Convert Lease to Reservation Modal -->
+<div class="modal fade" id="convertModal" tabindex="-1" aria-labelledby="convertModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title" id="convertModalLabel">Convert Lease to Reservation</h5>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <form id="convertForm">
+            <input type="hidden" name="convert_from_ip" id="convert_from_ip">
+
+            <div class="mb-3">
+                <label for="hostname" class="form-label">Hostname</label>
+                <input type="text" class="form-control" id="hostname" name="hostname" required>
+            </div>
+
+            <div class="mb-3">
+                <label for="mac" class="form-label">MAC Address</label>
+                <input type="text" class="form-control" id="mac" name="mac" required>
+            </div>
+
+            <div class="mb-3">
+                <label for="ip" class="form-label">IP Address</label>
+                <input type="text" class="form-control" id="ip" name="ip" required>
+            </div>
+
+            <div id="convertMessages"></div>
+        </form>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" id="saveConvertBtn" class="btn btn-primary">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% if leases|length == 0 %}
+    <p class="text-muted">No active leases found.</p>
+{% endif %}
+
+<script>
+let currentSort = { col: null, dir: 'asc' };
+
+function filterTable(col) {
+    const table = document.getElementById("leases-table");
+    const input = table.querySelectorAll("thead input")[col];
+    const filter = input.value.toLowerCase();
+    const rows = table.tBodies[0].rows;
+
+    for (let row of rows) {
+        const cell = row.cells[col];
+        const text = cell.textContent.toLowerCase();
+        row.style.display = text.includes(filter) ? "" : "none";
+    }
+}
+
+function sortTable(colIndex) {
+    const table = document.getElementById("leases-table");
+    const tbody = table.tBodies[0];
+    const rows = Array.from(tbody.rows);
+
+    if (currentSort.col === colIndex) {
+        currentSort.dir = currentSort.dir === 'asc' ? 'desc' : 'asc';
+    } else {
+        currentSort = { col: colIndex, dir: 'asc' };
+    }
+
+    const isDate = colIndex === 3 || colIndex === 4;
+
+    rows.sort((a, b) => {
+        let A = a.cells[colIndex].textContent.trim();
+        let B = b.cells[colIndex].textContent.trim();
+
+        if (isDate) {
+            A = new Date(A);
+            B = new Date(B);
+        }
+
+        if (A < B) return currentSort.dir === 'asc' ? -1 : 1;
+        if (A > B) return currentSort.dir === 'asc' ? 1 : -1;
+        return 0;
+    });
+
+    for (const row of rows) {
+        tbody.appendChild(row);
+    }
+
+    updateSortIndicators();
+}
+
+function updateSortIndicators() {
+    document.querySelectorAll(".sort-indicator").forEach(el => {
+        const col = parseInt(el.dataset.col);
+        if (col === currentSort.col) {
+            el.textContent = currentSort.dir === 'asc' ? ' ▲' : ' ▼';
+        } else {
+            el.textContent = '';
+        }
+    });
+}
+
+// Delete Modal
+const deleteModal = document.getElementById('confirmDeleteModal');
+deleteModal.addEventListener('show.bs.modal', event => {
+    const trigger = event.relatedTarget;
+    const ip = trigger.getAttribute('data-ip');
+    const modalIp = deleteModal.querySelector('#modal-ip');
+    const confirmBtn = deleteModal.querySelector('#confirmDeleteBtn');
+
+    modalIp.textContent = ip;
+    confirmBtn.href = `/lease/delete/${ip}`;
+});
+
+// Convert Modal
+document.addEventListener("DOMContentLoaded", function() {
+    const modal = new bootstrap.Modal(document.getElementById("convertModal"));
+    const form = document.getElementById("convertForm");
+    const saveBtn = document.getElementById("saveConvertBtn");
+    const messagesDiv = document.getElementById("convertMessages");
+
+    document.querySelectorAll(".convert-to-reservation").forEach(link => {
+        link.addEventListener("click", (e) => {
+            e.preventDefault();
+            const ip = link.dataset.ip;
+            const mac = link.dataset.mac;
+            const hostname = link.dataset.hostname;
+
+            // Prefill form
+            form.reset();
+            document.getElementById("hostname").value = hostname;
+            document.getElementById("mac").value = mac;
+            document.getElementById("ip").value = ip;
+            document.getElementById("convert_from_ip").value = ip;
+            messagesDiv.innerHTML = "";
+
+            modal.show();
+        });
+    });
+
+    saveBtn.addEventListener("click", async () => {
+        messagesDiv.innerHTML = "";
+        const formData = new FormData(form);
+
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Saving...";
+
+        try {
+            const res = await fetch("/reservations/save", {
+                method: "POST",
+                body: formData
+            });
+            const data = await res.json();
+
+            if (!res.ok) {
+                const errors = data.messages.map(m => `<div class="alert alert-danger mb-2">${m}</div>`).join("");
+                messagesDiv.innerHTML = errors;
+            } else {
+                messagesDiv.innerHTML = `<div class="alert alert-success mb-2">${data.message}</div>`;
+                setTimeout(() => location.reload(), 1000);
+            }
+        } catch (err) {
+            messagesDiv.innerHTML = `<div class="alert alert-danger">Error saving reservation.</div>`;
+        } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = "Save";
+        }
+    });
+});
+</script>
+
+<script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const refreshBtn = document.getElementById("refreshLeasesBtn");
+      if (refreshBtn) {
+        refreshBtn.addEventListener("click", async () => {
+          refreshBtn.disabled = true;
+          refreshBtn.innerHTML = '<i class="bi bi-arrow-repeat spin"></i> Refreshing...';
+    
+          try {
+            // This will simply reload the current leases page
+            // You could also call a specific endpoint like `/leases/refresh`
+            window.location.reload();
+          } catch (err) {
+            console.error("Refresh failed:", err);
+            alert("Failed to refresh lease data.");
+          } finally {
+            refreshBtn.disabled = false;
+            refreshBtn.innerHTML = '<i class="bi bi-arrow-clockwise"></i> Refresh';
+          }
+        });
+      }
+    });
+    </script>
+{% endblock %}

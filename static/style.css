@@ -1,0 +1,19 @@
+body {
+    font-family: "Segoe UI", Roboto, sans-serif;
+}
+
+.nav-link {
+    color: #ccc;
+}
+
+.nav-link.active {
+    background-color: #0d6efd;
+    color: white !important;
+}
+
+.nav-link:hover {
+    color: white;
+}
+
+
+  
